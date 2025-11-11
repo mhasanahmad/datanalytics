@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Superstore Visual Analyzer — Elegant Dashboard</title>
+
+  <!-- Inter font for clean Apple-like UI -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+
+  <!-- Libraries (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link href="https://unpkg.com/tabulator-tables@5.5.0/dist/css/tabulator.min.css" rel="stylesheet">
+  <script src="https://unpkg.com/tabulator-tables@5.5.0/dist/js/tabulator.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f1724; /* deep slate */
+      --card:#0b1220;
+      --muted:#9aa7b2;
+      --accent:#5dd3ff;
+      --glass: rgba(255,255,255,0.04);
+      --radius:14px;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#041021 0%, #071426 60%);color:#e6f1f8}
+    .app{max-width:1280px;margin:28px auto;padding:20px;}
+    header{display:flex;align-items:center;gap:16px}
+    .brand{display:flex;flex-direction:column}
+    .brand h1{margin:0;font-size:20px;font-weight:700}
+    .brand p{margin:0;color:var(--muted);font-size:13px}
+
+    .controls{display:flex;gap:10px;margin-top:18px;align-items:center}
+    .btn{background:linear-gradient(180deg,rgba(255,255,255,0.03),rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);padding:10px 14px;border-radius:10px;color:#ddf;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px dashed rgba(255,255,255,0.04)}
+
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:18px;margin-top:20px}
+    aside{background:linear-gradient(180deg,var(--card),rgba(11,18,32,0.6));padding:14px;border-radius:var(--radius);height:calc(100vh - 180px);overflow:auto}
+    main{height:calc(100vh - 180px);overflow:auto}
+
+    .panel{background:var(--glass);border-radius:12px;padding:12px;margin-bottom:12px;border:1px solid rgba(255,255,255,0.03)}
+    .panel h3{margin:0 0 8px 0;font-size:13px}
+    .meta-row{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:6px 0}
+
+    /* Slicers */
+    .slicer{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    .chips{display:flex;flex-wrap:wrap;gap:6px}
+    .chip{padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);cursor:pointer}
+
+    /* Dashboard area */
+    .dashboard{padding:12px}
+    .tile{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:12px;padding:12px;margin-bottom:12px;border:1px solid rgba(255,255,255,0.03)}
+    .tile-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .tile h4{margin:0}
+    .controls-row{display:flex;gap:8px;align-items:center}
+
+    textarea.custom{width:100%;height:110px;border-radius:8px;background:#071625;border:1px solid rgba(255,255,255,0.03);padding:8px;color:#e6f1f8}
+
+    /* Suggestions */
+    .suggestion{padding:10px;border-radius:10px;background:linear-gradient(90deg,rgba(93,211,255,0.06),rgba(93,211,255,0.03));color:#d9fbff;border:1px solid rgba(93,211,255,0.08);cursor:pointer;margin-bottom:8px}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    /* small screens */
+    @media(max-width:900px){.layout{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#81e6ff,#4f46e5);display:flex;align-items:center;justify-content:center;font-weight:800;color:#022;">SD</div>
+      <div class="brand">
+        <h1>Superstore Visual Analyzer</h1>
+        <p>Apple-style dashboard • dynamic slicers • calculated fields • suggestions</p>
+      </div>
+    </header>
+
+    <div class="controls">
+      <label class="btn">
+        Upload CSV
+        <input id="csvFile" type="file" accept=".csv" style="display:none">
+      </label>
+      <button class="btn ghost" id="loadSample">Load Demo Sample</button>
+      <div style="margin-left:auto;color:var(--muted);font-size:13px">Scrollable dashboard • persistent calculated-fields</div>
+    </div>
+
+    <div class="layout">
+      <aside>
+        <div class="panel">
+          <h3>Dataset</h3>
+          <div class="meta-row"><div id="rows">Rows: -</div><div id="cols">Cols: -</div></div>
+          <div id="colList" style="margin-top:8px"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Slicers & Filters</h3>
+          <div id="slicers"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Calculated Fields</h3>
+          <div id="calcLibrary"></div>
+          <div style="margin-top:8px">
+            <input id="calcName" placeholder="Field name e.g. ProfitRatio" style="width:100%;padding:8px;border-radius:8px;background:#071625;border:1px solid rgba(255,255,255,0.03);color:#e6f1f8">
+            <textarea id="calcExpr" class="custom" placeholder="Enter JS expression using row variable. Example: (row.Profit/row.Sales) * 1"></textarea>
+            <div style="display:flex;gap:8px">
+              <button class="btn" id="saveCalc">Save</button>
+              <button class="btn ghost" id="clearCalcs">Clear All</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Suggestions</h3>
+          <div id="suggestions"></div>
+          <small style="color:var(--muted)">Click a suggestion to auto-create a tile</small>
+        </div>
+      </aside>
+
+      <main>
+        <div class="dashboard" id="dashboard">
+          <div class="tile">
+            <div class="tile-head"><h4>Console / Logs</h4><div class="controls-row"><button class="btn" id="clearLog">Clear</button></div></div>
+            <pre id="log" style="height:80px;overflow:auto;background:transparent;border-radius:8px;color:var(--muted);padding:8px;margin:0"></pre>
+          </div>
+          <!-- dynamic tiles will be appended here -->
+        </div>
+        <footer>Tip: use the calculated fields panel to create persistent derived columns (stored in your browser)</footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    // Lightweight dashboard engine
+    let rawData = [];
+    let columns = [];
+    let activeFilters = {};
+    let calcLibrary = JSON.parse(localStorage.getItem('calcLibrary_v1')||'{}');
+
+    const logEl = document.getElementById('log');
+    function log(...args){console.log(...args); logEl.textContent += args.join(' ') + '\n'; logEl.scrollTop = logEl.scrollHeight}
+
+    function resetSlicers(){document.getElementById('slicers').innerHTML=''}
+
+    function renderColumns(){
+      const list = document.getElementById('colList'); list.innerHTML='';
+      columns.forEach(c=>{const d=document.createElement('div');d.textContent=c;d.style.padding='6px 0';d.style.borderBottom='1px dashed rgba(255,255,255,0.02)';list.appendChild(d)})
+    }
+
+    function renderSlicers(){
+      const container = document.getElementById('slicers'); container.innerHTML='';
+      columns.forEach(col=>{
+        // decide type
+        const isNumeric = rawData.every(r=>r[col]===''?true:!isNaN(Number(r[col])));
+        const panel = document.createElement('div'); panel.className='slicer';
+        const h = document.createElement('h4'); h.style.margin='0'; h.style.fontSize='13px'; h.textContent=col + (isNumeric? ' (numeric)':''); panel.appendChild(h);
+        if(!isNumeric){
+          // unique values
+          const vals = Array.from(new Set(rawData.map(r=>r[col]).filter(x=>x!==''))).slice(0,200);
+          const chips = document.createElement('div'); chips.className='chips';
+          vals.forEach(v=>{const c=document.createElement('div');c.className='chip';c.textContent=v; c.onclick=()=>{toggleFilter(col,v); c.style.opacity= c.style.opacity=== '0.4' ? '1':'0.4'}; chips.appendChild(c)})
+          panel.appendChild(chips)
+        } else {
+          // numeric slider (simple min/max)
+          const nums = rawData.map(r=>Number(r[col])||0);
+          const min = Math.min(...nums); const max = Math.max(...nums);
+          const range = document.createElement('div'); range.textContent = `Range: ${min} — ${max}`; panel.appendChild(range)
+        }
+        container.appendChild(panel);
+      })
+    }
+
+    function toggleFilter(col,val){ if(!activeFilters[col]) activeFilters[col]=new Set(); if(activeFilters[col].has(val)) activeFilters[col].delete(val); else activeFilters[col].add(val); applyFilters(); }
+    function applyFilters(){
+      // simple filter: if any filters exist, filter rows
+      let filtered = rawData.filter(r=>{
+        for(const [col,set] of Object.entries(activeFilters)){
+          if(set.size===0) continue;
+          if(!set.has(r[col])) return false;
+        }
+        return true;
+      });
+      log('Filters applied. Rows:', filtered.length);
+      renderSuggestions(filtered);
+      // update tiles that care
+      document.querySelectorAll('.tile[data-type="chart"]').forEach(t=>{updateChartTile(t,filtered)});
+      document.querySelectorAll('.tile[data-type="table"]').forEach(t=>{updateTableTile(t,filtered)});
+      document.querySelectorAll('.tile[data-type="map"]').forEach(t=>{updateMapTile(t,filtered)});
+    }
+
+    function parseCSV(file, done){
+      Papa.parse(file,{header:true,skipEmptyLines:true,complete:(res)=>{done(res.data)}})
+    }
+
+    document.getElementById('csvFile').addEventListener('change',e=>{
+      const f = e.target.files[0]; if(!f) return; parseCSV(f,(data)=>{onDataLoaded(data)})
+    })
+
+    document.getElementById('loadSample').addEventListener('click',()=>{
+      // Load a built-in tiny sample for demo (not full Superstore to keep file small)
+      const demo = `OrderID,Product,Sales,Profit,Category,State,Latitude,Longitude\n1,Desk,300,45,Office,California,36.7783,-119.4179\n2,Chair,150,15,Office,California,34.0522,-118.2437\n3,Bookcase,200,-20,Furniture,New York,40.7128,-74.0060\n4,Pen,5,1,Office,Texas,31.9686,-99.9018`;
+      const blob = new Blob([demo],{type:'text/csv'});
+      parseCSV(blob,(data)=>{onDataLoaded(data)})
+    })
+
+    function onDataLoaded(data){ rawData = data; columns = Object.keys(data[0]||{});
+      document.getElementById('rows').textContent = 'Rows: ' + rawData.length;
+      document.getElementById('cols').textContent = 'Cols: ' + columns.length;
+      renderColumns(); renderSlicers(); renderCalcLibrary(); renderSuggestions(rawData); applyCalcLibrary(); createSummaryTile(); clearDashboardExceptConsole(); }
+
+    function clearDashboardExceptConsole(){ const dash = document.getElementById('dashboard'); dash.querySelectorAll('.tile').forEach((t,i)=>{ if(i>0) t.remove() }) }
+
+    // Calculated fields
+    document.getElementById('saveCalc').addEventListener('click',()=>{
+      const name = document.getElementById('calcName').value.trim(); const expr = document.getElementById('calcExpr').value.trim();
+      if(!name||!expr){ alert('Provide name and expression'); return }
+      calcLibrary[name]=expr; localStorage.setItem('calcLibrary_v1',JSON.stringify(calcLibrary)); renderCalcLibrary(); applyCalcLibrary(); log('Saved calc ',name);
+    })
+    document.getElementById('clearCalcs').addEventListener('click',()=>{ if(confirm('Clear all saved calculated fields?')){calcLibrary={}; localStorage.removeItem('calcLibrary_v1'); renderCalcLibrary(); applyCalcLibrary();}})
+
+    function renderCalcLibrary(){ const el = document.getElementById('calcLibrary'); el.innerHTML=''; if(Object.keys(calcLibrary).length===0){el.textContent='No saved fields'; return}
+      Object.entries(calcLibrary).forEach(([k,v])=>{ const d=document.createElement('div'); d.style.padding='6px 0'; d.innerHTML=`<strong>${k}</strong><div style="color:var(--muted);font-size:12px">${v}</div>`; el.appendChild(d) })
+    }
+
+    function applyCalcLibrary(){ if(!rawData.length) return; rawData.forEach(r=>{
+      try{Object.entries(calcLibrary).forEach(([k,expr])=>{ // create a function with row variable
+        const fn = new Function('row', `with(row){ return (${expr}); }`);
+        r[k] = fn(r);
+      })}catch(e){log('Calc apply error',e)}
+    })
+    }
+
+    // Suggestions engine (simple heuristics)
+    function renderSuggestions(data){ const out = document.getElementById('suggestions'); out.innerHTML=''; if(!data.length) return; const numericCols = columns.filter(c=>data.every(r=>r[c]===''?true:!isNaN(Number(r[c]))));
+      const catCols = columns.filter(c=>!numericCols.includes(c));
+      const suggestions = [];
+      if(numericCols.includes('Sales') && numericCols.includes('Profit')) suggestions.push({title:'Profit Ratio (Profit / Sales)',create:()=>createCalcAndTile('ProfitRatio','row.Profit/row.Sales','chart','Profit Ratio by State')});
+      if(numericCols.length>=2) suggestions.push({title:`Compare ${numericCols[0]} vs ${numericCols[1]}`,create:()=>createChartTile(numericCols[0],numericCols[1])});
+      if(catCols.includes('Category') && numericCols.includes('Sales')) suggestions.push({title:'Top Categories by Sales',create:()=>createBarChart('Category','Sales')});
+      if(catCols.includes('State') && numericCols.includes('Sales')) suggestions.push({title:'Sales by State (map if lat/lon present)',create:()=>createMapOrBar('State','Sales')});
+      if(suggestions.length===0) suggestions.push({title:'Try: count rows by Category',create:()=>createBarChart(catCols[0]||columns[0],'__count')});
+      suggestions.forEach(s=>{const div=document.createElement('div');div.className='suggestion';div.textContent=s.title;div.onclick=()=>{s.create()}; out.appendChild(div)})
+    }
+
+    // Tile creation helpers
+    const dashboard = document.getElementById('dashboard');
+    function createTile(title, type){
+      const t = document.createElement('div'); t.className='tile'; t.setAttribute('data-type',type);
+      const head = document.createElement('div'); head.className='tile-head'; head.innerHTML = `<h4>${title}</h4>`;
+      const closeBtn = document.createElement('button'); closeBtn.className='btn ghost'; closeBtn.textContent='Remove'; closeBtn.onclick=()=>t.remove(); head.appendChild(closeBtn);
+      t.appendChild(head);
+      dashboard.appendChild(t); return t;
+    }
+
+    function createBarChart(catCol, valCol){ const tile = createTile(`Bar: ${valCol} by ${catCol}`,'chart'); const canvas = document.createElement('canvas'); tile.appendChild(canvas);
+      const ctx = canvas.getContext('2d'); const cfg = {type:'bar',data:{labels:[],datasets:[{label:valCol,data:[]}]},options:{responsive:true,plugins:{legend:{display:false}}}};
+      const c = new Chart(ctx,cfg);
+      tile._chart = c; tile._meta = {catCol,valCol}; updateChartTile(tile,rawData);
+    }
+    function createChartTile(xCol,yCol){ const tile = createTile(`${yCol} vs ${xCol}`,'chart'); const canvas = document.createElement('canvas'); tile.appendChild(canvas);
+      const ctx = canvas.getContext('2d'); const cfg = {type:'scatter',data:{datasets:[{label:yCol+' vs '+xCol,data:[]} ]},options:{scales:{x:{title:{display:true,text:xCol}},y:{title:{display:true,text:yCol}}}}};
+      const c = new Chart(ctx,cfg); tile._chart=c; tile._meta={xCol,yCol}; updateChartTile(tile,rawData);
+    }
+
+    function updateChartTile(tile,data){ const meta = tile._meta; if(!meta) return; if(tile._meta.valCol){ // bar
+      const groups = {};
+      data.forEach(r=>{ const k=r[meta.catCol]||'(blank)'; const v = meta.valCol==='__count'?1:Number(r[meta.valCol])||0; groups[k]=(groups[k]||0)+v });
+      const labels = Object.keys(groups); const values = labels.map(l=>groups[l]); tile._chart.data.labels = labels; tile._chart.data.datasets[0].data = values; tile._chart.update();
+    } else if(meta.xCol){ // scatter
+      const pts = data.map(r=>({x:Number(r[meta.xCol])||0,y:Number(r[meta.yCol])||0})); tile._chart.data.datasets[0].data = pts; tile._chart.update(); }
+    }
+
+    // Map tile
+    function createMapOrBar(catCol,valCol){ const hasLatLng = rawData[0] && ('Latitude' in rawData[0] || 'Lat' in rawData[0]) && ('Longitude' in rawData[0] || 'Long' in rawData[0]);
+      if(hasLatLng){ createMapTile(); } else { createBarChart(catCol,valCol); }
+    }
+    function createMapTile(){ const tile = createTile('Geographic Map','map'); const mapDiv = document.createElement('div'); mapDiv.style.height='360px'; mapDiv.style.borderRadius='8px'; tile.appendChild(mapDiv);
+      const map = L.map(mapDiv).setView([20,0],2);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+      tile._map = map; updateMapTile(tile,rawData);
+    }
+    function updateMapTile(tile,data){ const map = tile._map; if(!map) return; if(tile._markers) tile._markers.forEach(m=>m.remove()); tile._markers=[];
+      data.forEach(r=>{ const lat = Number(r.Latitude||r.Lat||r.lat||r.latitude); const lon = Number(r.Longitude||r.Long||r.long||r.longitude); if(isFinite(lat)&&isFinite(lon)){ const m = L.circleMarker([lat,lon],{radius:6}).addTo(map); m.bindPopup(Object.entries(r).slice(0,6).map(kv=>kv.join(': ')).join('<br>')); tile._markers.push(m); }});
+      if(tile._markers && tile._markers.length) map.fitBounds(L.featureGroup(tile._markers).getBounds().pad(0.5));
+    }
+
+    // Table tile
+    function createTableTile(){ const tile = createTile('Data Table','table'); const div = document.createElement('div'); div.style.height='400px'; tile.appendChild(div);
+      const tab = new Tabulator(div,{data:rawData,layout:'fitColumns',columns:columns.map(c=>({title:c,field:c}))}); tile._table=tab; updateTableTile(tile,rawData);
+    }
+    function updateTableTile(tile,data){ if(tile._table) tile._table.replaceData(data); }
+
+    // Quick create helpers used by suggestions
+    function createCalcAndTile(name,expr,type,title){ calcLibrary[name]=expr; localStorage.setItem('calcLibrary_v1',JSON.stringify(calcLibrary)); applyCalcLibrary(); renderCalcLibrary(); if(type==='chart') createBarChart('State',name); }
+
+    // Custom analysis by user JS
+    // Provide a simple input in console to run a custom analysis and append a tile with result
+    function createSummaryTile(){ // very basic summary
+      const t = createTile('Dataset Summary','summary'); const body = document.createElement('div');
+      const numericCols = columns.filter(c=>rawData.every(r=>r[c]===''?true:!isNaN(Number(r[c]))));
+      body.innerHTML = `<div style="display:flex;gap:16px;flex-wrap:wrap">${numericCols.map(c=>`<div style='min-width:160px;padding:8px;background:rgba(255,255,255,0.02);border-radius:8px'><strong>${c}</strong><div style='color:var(--muted)'>min ${Math.min(...rawData.map(r=>Number(r[c])||0))} · max ${Math.max(...rawData.map(r=>Number(r[c])||0))}</div></div>`).join('')}</div>`;
+      t.appendChild(body);
+    }
+
+    // expose some controls in console for power users
+    window.SDA = {rawData,createBarChart,createChartTile,createTableTile,createMapTile,log};
+
+    // clear log
+    document.getElementById('clearLog').onclick=()=>{logEl.textContent=''};
+
+    // initial render
+    renderCalcLibrary();
+
+  </script>
+</body>
+</html>
